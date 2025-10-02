@@ -102,18 +102,78 @@ updateChart = function() {
 		currentXValues = columns[xaxis.value]
 	}
 	var xlabel = xaxis.value
+	// Enhanced: support right y-axis selection
 	for(var header in columns) {
 		if(columnEnabled(header)) {
-			datasets.push({x: currentXValues, y: columns[header], name: header})
+			var axis = document.getElementById(header+"_axis") && document.getElementById(header+"_axis").checked ? "y2" : "y";
+			datasets.push({x: currentXValues, y: columns[header], name: header, yaxis: axis})
 			var ylabel = header
 		}
 	}
+	// Math expression support
+	var mathExpr = document.getElementById("mathExpr") ? document.getElementById("mathExpr").value.trim() : "";
+	if(mathExpr) {
+		// Find column names used in the expression
+		var colNames = Object.keys(columns).sort((a,b) => b.length-a.length); // longest first to avoid partial matches
+		var expr = mathExpr;
+		for(var i=0; i<colNames.length; i++) {
+			var re = new RegExp('\\b'+colNames[i]+'\\b', 'g');
+			expr = expr.replace(re, 'columns["'+colNames[i]+'"][row]');
+		}
+		var result = [];
+		try {
+			for(var row=0; row<currentXValues.length; row++) {
+				// eslint-disable-next-line no-eval
+				result.push(eval(expr));
+			}
+			datasets.push({x: currentXValues, y: result, name: mathExpr, yaxis: "y"});
+		} catch(e) {
+			// Optionally show error
+		}
+	}
 	updateSummary()
-	var layout = {displayModeBar: true, modeBarButtonsToRemove: ['sendDataToCloud','hoverCompareCartesian'], 
-		      title: 'Click Here<br>to Edit Chart Title', 
-		      xaxis: {title: {text: xlabel, font: {family: 'Courier New, monospace', size: 30, color: '#7f7f7f'}}},
-		      }
-	var confg = { displayModeBar: true, editable: true, displaylogo: true }
+	var layout = {
+		title: {
+			text: 'Click Here<br>to Edit Chart Title',
+			font: {size: 32}
+		},
+		xaxis: {
+			title: {
+				text: xlabel,
+				font: {family: 'Courier New, monospace', size: 28, color: '#7f7f7f'}
+			},
+			gridcolor: '#e5e5e5',
+			zerolinecolor: '#969696',
+			tickfont: {size: 20}
+		},
+		yaxis: {
+			title: {text: 'Y Axis (Left)', font: {size: 26}},
+			gridcolor: '#e5e5e5',
+			zerolinecolor: '#969696',
+			tickfont: {size: 20}
+		},
+		yaxis2: {
+			title: {text: 'Y Axis (Right)', font: {size: 26}},
+			overlaying: 'y',
+			side: 'right',
+			tickfont: {size: 20},
+			showgrid: false
+		},
+		legend: {
+			font: {size: 22}
+		},
+		plot_bgcolor: '#fafafa',
+		paper_bgcolor: '#f5f5f5'
+	}
+	var confg = {
+		displayModeBar: true,
+		editable: true,
+		displaylogo: true,
+		scrollZoom: true,
+		doubleClick: 'reset',
+		responsive: true,
+		staticPlot: false // allow full interactivity
+	}
 	Plotly.newPlot("PlotlyTest", datasets, layout, confg);
 
 	if(!hasPlottedOnce) {
@@ -186,9 +246,11 @@ createMenu = function() {
 
 	for(var i in headers) {
 		htmlObject+='<input id='+headers[i]+' type="checkbox" onchange="updateChart()" value="'+headers[i]+'">'+headers[i]
+		htmlObject+=' <label style="font-size:14px;">Right Y</label><input id="'+headers[i]+'_axis" type="checkbox" onchange="updateChart()" style="margin-right:10px;">'
 	}
 	htmlObject += '<span button onclick="clearSelection()">  Clear</button><br>'
 	htmlObject += '<span title="Write the names of any property, space separated.">Properties:</span> <input id="input" type="text" onchange="updateChart()" />'
+	htmlObject += '<br><span title="Enter a math expression using column names, e.g. A+B, A-B, A*2, A/B">Math Expression:</span> <input id="mathExpr" type="text" onchange="updateChart()" style="width:200px;" />'
 	setContents("menu", htmlObject)
 	if (localStorage.getItem('input')) {
         document.getElementById("input").value = localStorage.getItem('input');
